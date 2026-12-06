@@ -1,12 +1,12 @@
 use crate::core::{AocError, Day, Result};
-use std::ops::Add;
+use std::{cmp::Ordering, collections::HashMap, ops::Add, usize};
 
 pub struct Day02;
 
 type Num = usize;
 
 #[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Ord, PartialOrd, Hash)]
 pub enum Colour {
     R = 0,
     O = 1,
@@ -60,7 +60,6 @@ impl Add for Colour {
 
 struct Program {
     instr: Vec<Colour>,
-    pos: Colour,
 }
 
 impl Program {
@@ -69,6 +68,18 @@ impl Program {
             offset + Colour::from_mod(offset).distance(*c) as usize
         })
     }
+}
+
+fn _instr_from(hm: &HashMap<Colour, usize>) -> Vec<Colour> {
+    let generator = |c: Colour| std::iter::repeat(c.clone()).take(*hm.get(&c).unwrap_or(&0));
+
+    generator(Colour::R)
+        .chain(generator(Colour::O))
+        .chain(generator(Colour::Y))
+        .chain(generator(Colour::G))
+        .chain(generator(Colour::B))
+        .chain(generator(Colour::V))
+        .collect()
 }
 
 impl Day for Day02 {
@@ -85,13 +96,32 @@ impl Day for Day02 {
     fn part1(_input: &Self::Input) -> Result<Self::Output1> {
         let program = Program {
             instr: _input.to_owned(),
-            pos: Colour::R,
         };
         Ok(program.execute())
     }
 
     fn part2(_input: &Self::Input) -> Result<Self::Output2> {
-        Err(AocError::NotImplemented)
+        // Alternative that seems to be slower ~30%
+        // let inp = _input
+        //     .iter()
+        //     .fold(HashMap::<Colour, usize>::new(), |mut map, c| {
+        //         *map.entry(*c).or_default() += 1;
+        //         map
+        //     });
+        // let longest_instr = _instr_from(&inp);
+
+        let mut longest_instr = _input.clone();
+        longest_instr.sort_by(|a, b| match (a, b) {
+            (Colour::R, Colour::R) => Ordering::Equal,
+            (Colour::R, _) => Ordering::Greater,
+            (_, Colour::R) => Ordering::Less,
+            _ => a.cmp(b),
+        });
+        longest_instr.reverse();
+        let program = Program {
+            instr: longest_instr,
+        };
+        Ok(program.execute())
     }
 }
 
@@ -99,8 +129,6 @@ impl Day for Day02 {
 mod tests {
     use super::Day02;
     use crate::core::testing::{assert_part1, assert_part2};
-
-    const EXAMPLE: &str = "obbvb";
 
     #[test]
     fn part1_ex1() {
@@ -120,8 +148,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "fill in EXAMPLE and expected answer"]
     fn part2_example() {
-        assert_part2::<Day02>(EXAMPLE, 0);
+        assert_part2::<Day02>("rybryb", 32);
     }
 }
