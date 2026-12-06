@@ -1,5 +1,5 @@
 use crate::core::{AocError, Day, Result};
-use std::{cmp::Ordering, collections::HashMap, ops::Add, usize};
+use std::{cmp::Ordering, collections::HashMap, ops::Add};
 
 pub struct Day02;
 
