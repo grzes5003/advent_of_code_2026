@@ -16,4 +16,5 @@ macro_rules! register_days {
 register_days! {
     day00 => Day00,
     day01 => Day01,
+    day02 => Day02,
 }
