@@ -20,4 +20,5 @@ register_days! {
     day03 => Day03,
     day04 => Day04,
     day05 => Day05,
+    day06 => Day06,
 }
