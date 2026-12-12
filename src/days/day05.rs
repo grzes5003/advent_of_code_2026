@@ -1,17 +1,17 @@
 use itertools::Itertools;
 
 use crate::core::{AocError, Day, Result};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::ops::Add;
 use std::str::FromStr;
 
 pub struct Day05;
 
-type Num = usize;
+type Num = u64;
 
 const LIMIT: Num = 9999;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum Op {
     App(Num),
     Mult(Num),
@@ -38,6 +38,13 @@ impl Add<&Op> for Num {
             &Op::Bksp => self / 10,
         };
         if res <= LIMIT { res } else { self }
+    }
+}
+
+impl Op {
+    fn is_legal(num: Num, op: &Op) -> bool {
+        let new_num = num + op;
+        new_num != num
     }
 }
 
@@ -88,6 +95,25 @@ impl FromStr for Op {
     }
 }
 
+fn exprole_all_ops(ops: &Vec<Op>) -> HashSet<Num> {
+    let mut sums = HashSet::<Num>::new();
+
+    let mut queue: VecDeque<(Num, _)> = ops.iter().map(|op| (0, op)).collect();
+    while let Some((prev_sum, curr_op)) = queue.pop_front() {
+        let curr_sum = prev_sum + curr_op;
+        if !sums.insert(curr_sum) {
+            continue;
+        }
+
+        for next_op in ops.iter() {
+            if Op::is_legal(curr_sum, next_op) {
+                queue.push_back((curr_sum, next_op));
+            }
+        }
+    }
+    sums
+}
+
 fn sequences_up_to(items: &'_ Vec<Op>, limit: usize) -> impl Iterator<Item = Vec<&'_ Op>> + '_ {
     std::iter::once(Vec::new()).chain(
         (1..=limit).flat_map(move |len| {
@@ -96,14 +122,14 @@ fn sequences_up_to(items: &'_ Vec<Op>, limit: usize) -> impl Iterator<Item = Vec
     )
 }
 
-fn calc(items: &Vec<&Op>) -> Num {
+fn fold_ops(items: &Vec<&Op>) -> Num {
     items.iter().fold(0, |acc, op| acc + *op)
 }
 
-fn calculate(items: &Vec<Op>, depth: usize) -> usize {
+fn explore_ops_limit(items: &Vec<Op>, depth: usize) -> Num {
     sequences_up_to(items, depth)
         .fold(HashSet::<Num>::new(), |mut set, vec| {
-            set.insert(calc(&vec));
+            set.insert(fold_ops(&vec));
             set
         })
         .into_iter()
@@ -114,8 +140,8 @@ impl Day for Day05 {
     const NUMBER: u8 = 5;
 
     type Input = Vec<Op>;
-    type Output1 = usize;
-    type Output2 = usize;
+    type Output1 = Num;
+    type Output2 = Num;
 
     fn parse(input: &str) -> Result<Self::Input> {
         input
@@ -126,11 +152,11 @@ impl Day for Day05 {
     }
 
     fn part1(_input: &Self::Input) -> Result<Self::Output1> {
-        Ok(calculate(_input, 3))
+        Ok(explore_ops_limit(_input, 3))
     }
 
     fn part2(_input: &Self::Input) -> Result<Self::Output2> {
-        Ok(calculate(_input, 5))
+        Ok(exprole_all_ops(_input).into_iter().sum())
     }
 }
 

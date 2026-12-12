@@ -7,6 +7,7 @@ description = "Advent of Code 2026 solutions template in modern Rust"
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 thiserror = "2"
+itertools = "0.15.0"
 
 [lints.rust]
 unsafe_code = "forbid"
