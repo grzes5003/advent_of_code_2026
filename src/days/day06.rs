@@ -10,9 +10,16 @@ pub struct Day06;
 type Id = usize;
 type Xy = (Id, Id);
 
+#[cfg(test)]
+const ANCHORS: [(Id, Xy); 3] = [(1, (11, 20)), (2, (10, 22)), (3, (12, 20))];
+#[cfg(not(test))]
+const ANCHORS: [(Id, Xy); 3] = [(1, (47, 30)), (2, (29, 59)), (3, (56, 35))];
+
+#[derive(Clone)]
 pub struct Grid {
     map: HashMap<Id, Vec<Id>>,
-    cartesian: Option<HashMap<Xy, Id>>,
+    cartesian: Option<HashMap<Id, Xy>>,
+    anchors: [(Id, Xy); 3],
 }
 
 fn parse_line(s: &str) -> Result<(Id, Vec<Id>)> {
@@ -47,6 +54,7 @@ impl FromStr for Grid {
                     map
                 }),
             cartesian: None,
+            anchors: ANCHORS,
         })
     }
 }
@@ -65,15 +73,12 @@ impl Grid {
 
     fn _candidates(&self, start: Id) {
         let mut seen = HashSet::<Id>::from_iter(vec![start]);
-        let mut queue = VecDeque::from(vec![start]);
+        let mut queue = VecDeque::from(vec![(start, 0)]);
 
-        let mut depht = 0;
-        while let Some(id) = queue.pop_front() {
-            ();
-
+        while let Some((id, depth)) = queue.pop_front() {
             for next_id in self.map.get(&id).unwrap() {
                 if seen.insert(*next_id) {
-                    queue.push_back(*next_id);
+                    queue.push_back((*next_id, depth + 1));
                 }
             }
         }
@@ -96,8 +101,90 @@ impl Grid {
         panic!("Didn't find distance for some reason");
     }
 
+    // Return map of all points and their distances to start
+    fn offsets(&self, start: Id) -> HashMap<Id, usize> {
+        let mut seen = HashSet::<Id>::from_iter(vec![start]);
+        let mut queue = VecDeque::from(vec![(start, 0)]);
+        let mut offsets = HashMap::new();
+
+        while let Some((id, depth)) = queue.pop_front() {
+            offsets.insert(id, depth);
+            for next_id in self.map.get(&id).unwrap() {
+                if seen.insert(*next_id) {
+                    queue.push_back((*next_id, depth + 1));
+                }
+            }
+        }
+        offsets
+    }
+
+    // In order: top-left, top-right, bottom-right, bottom-left
+    fn determine_corners(&self) -> (Id, Id, Id, Id) {
+        let corners = self.find_corners();
+
+        let anchor_dists = self
+            .anchors
+            .map(|(anchor_id, (ax, ay))| (ax as isize, ay as isize, self.offsets(anchor_id)));
+
+        let find_corner = |key: fn(isize, isize, isize) -> isize| -> Id {
+            corners
+                .iter()
+                .copied()
+                .find(|&corner_id| {
+                    let mut vals = anchor_dists
+                        .iter()
+                        .map(|(ax, ay, dists)| key(*ax, *ay, dists[&corner_id] as isize));
+                    let first = vals.next().unwrap();
+                    vals.all(|v| v == first)
+                })
+                .expect("Could not determine corner")
+        };
+
+        let tl = find_corner(|ax, ay, d| ax + ay - d);
+        let tr = find_corner(|ax, ay, d| ax - ay + d);
+        let br = find_corner(|ax, ay, d| ax + ay + d);
+        let bl = find_corner(|ax, ay, d| ay - ax + d);
+
+        (tl, tr, br, bl)
+    }
+
     fn transform(&mut self) {
-        let corner = self.find_corners().first().unwrap();
+        let (tl, tr, _, _) = self.determine_corners();
+        let offsets_tl = self.offsets(tl);
+        let offsets_tr = self.offsets(tr);
+        let d = offsets_tl[&tr];
+
+        let local_xy = |id: Id| -> Xy {
+            let d1 = offsets_tl[&id];
+            let d2 = offsets_tr[&id];
+            ((d + d1 - d2) / 2, (d1 + d2 - d) / 2)
+        };
+
+        let (anchor_id, (ax, ay)) = self.anchors[0];
+        let (alx, aly) = local_xy(anchor_id);
+        let (x0, y0) = (ax - alx, ay - aly);
+
+        let cartesian = self
+            .map
+            .keys()
+            .map(|&id| {
+                let (lx, ly) = local_xy(id);
+                (id, (x0 + lx, y0 + ly))
+            })
+            .collect::<HashMap<Id, Xy>>();
+
+        for (anchor_id, expected_xy) in self.anchors {
+            assert_eq!(cartesian[&anchor_id], expected_xy);
+        }
+
+        self.cartesian = Some(cartesian);
+    }
+
+    fn cartesian(&mut self, id: Id) -> Option<Xy> {
+        if self.cartesian.is_none() {
+            self.transform();
+        }
+        self.cartesian.as_ref().unwrap().get(&id).copied()
     }
 
     // Well, there turns out grid is always a square
@@ -149,7 +236,7 @@ impl Day for Day06 {
 
     type Input = Grid;
     type Output1 = usize;
-    type Output2 = usize;
+    type Output2 = String;
 
     fn parse(input: &str) -> Result<Self::Input> {
         let mut grid = Grid::from_str(input)?;
@@ -185,7 +272,9 @@ impl Day for Day06 {
     }
 
     fn part2(_input: &Self::Input) -> Result<Self::Output2> {
-        Err(AocError::NotImplemented)
+        let mut input = _input.clone();
+        let res = input.cartesian(2026).ok_or(AocError::solve("Well"))?;
+        Ok(format!("{:?}", res))
     }
 }
 
@@ -210,8 +299,15 @@ mod tests {
     }
 
     #[test]
+    fn determine_corners_example() {
+        use crate::core::Day;
+        let grid = Day06::parse(EXAMPLE).unwrap();
+        assert_eq!(grid.determine_corners(), (4, 3, 7, 2));
+    }
+
+    #[test]
     #[ignore = "fill in EXAMPLE and expected answer"]
     fn part2_example() {
-        assert_part2::<Day06>(EXAMPLE, 0);
+        assert_part2::<Day06>(EXAMPLE, String::new());
     }
 }
