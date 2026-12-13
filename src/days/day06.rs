@@ -1,5 +1,3 @@
-use itertools::Itertools;
-
 use crate::core::{AocError, Day, Result};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::str::FromStr;
